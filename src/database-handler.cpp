@@ -25,6 +25,9 @@ void DatabaseHandler::closeConnection() {
     }
 }
 
+#include <iostream>  // n'oublie pas d’inclure ça en haut si pas déjà fait
+
+
 std::unordered_map<std::string, Station> DatabaseHandler::loadStations() {
     std::unordered_map<std::string, Station> stations;
     
@@ -37,6 +40,8 @@ std::unordered_map<std::string, Station> DatabaseHandler::loadStations() {
     
     // Charger les connexions entre stations
     loadConnections(stations);
+
+    mergeStationSides(stations);
     
     closeConnection();
     return stations;
@@ -50,7 +55,10 @@ void DatabaseHandler::loadStationsBasic(std::unordered_map<std::string, Station>
         while (sqlite3_step(stmt) == SQLITE_ROW) {
             std::string id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
             std::string name = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
-            stations[id] = {id, name, {}};
+            
+            if (id.rfind("0:", 0) == 0) {  // commence par "0:"
+                stations[id] = {id, name, {}};
+            }
         }
         sqlite3_finalize(stmt);
     } else {
@@ -58,6 +66,8 @@ void DatabaseHandler::loadStationsBasic(std::unordered_map<std::string, Station>
                   << sqlite3_errmsg(db) << std::endl;
     }
 }
+
+
 
 void DatabaseHandler::loadConnections(std::unordered_map<std::string, Station>& stations) {
     const char* sqlEdges = R"(
@@ -68,7 +78,7 @@ void DatabaseHandler::loadConnections(std::unordered_map<std::string, Station>& 
         FROM stop_times t1
         JOIN stop_times t2 ON t1.trip_id = t2.trip_id
         JOIN trips ON t1.trip_id = trips.trip_id
-        WHERE t1.stop_sequence + 1 = t2.stop_sequence;
+        WHERE t1.stop_sequence + 1 = t2.stop_sequence OR t1.stop_sequence - 1 = t2.stop_sequence;
     )";
     
     sqlite3_stmt* stmt;
@@ -91,3 +101,55 @@ void DatabaseHandler::loadConnections(std::unordered_map<std::string, Station>& 
                   << sqlite3_errmsg(db) << std::endl;
     }
 }
+
+#include <regex>
+#include <unordered_set>
+
+std::string extractBaseId(const std::string& fullId) {
+    // Retire le dernier chiffre si c’est un suffixe (1, 2, etc.)
+    static const std::regex suffixPattern("(.*\\D)\\d$");  // Ex: 0:CYampe1 → 0:CYampe
+    std::smatch match;
+    if (std::regex_match(fullId, match, suffixPattern)) {
+        return match[1];
+    }
+    return fullId;
+}
+
+void DatabaseHandler::mergeStationSides(std::unordered_map<std::string, Station>& stations) {
+    std::unordered_map<std::string, Station> mergedStations;
+
+    for (auto& [id, station] : stations) {
+        std::string baseId = extractBaseId(id);
+
+        // Si ce baseId n'existe pas encore, on le crée
+        if (!mergedStations.count(baseId)) {
+            mergedStations[baseId] = Station{baseId, station.name, {}};
+        }
+
+        // Fusion des voisins sans doublons
+        auto& mergedNeighbors = mergedStations[baseId].neighbors;
+        std::unordered_set<std::string> existingNeighbors;
+
+        for (const auto& n : mergedNeighbors) {
+            existingNeighbors.insert(n.neighbor + ":" + n.ligne);
+        }
+
+        for (const auto& n : station.neighbors) {
+            std::string nBaseId = extractBaseId(n.neighbor);
+            std::string key = nBaseId + ":" + n.ligne;
+
+            if (!existingNeighbors.count(key)) {
+               // mergedStation.neighbors.push_back({neighborLine, neighborId});
+
+                mergedNeighbors.push_back({n.ligne, nBaseId});
+                existingNeighbors.insert(key);
+            }
+        }
+
+
+    }
+
+    // Remplacer l'ancien map par le fusionné
+    stations = std::move(mergedStations);
+}
+

@@ -42,3 +42,6 @@ $(OBJ_DIR)/database-handler.o: $(SRC_DIR)/database-handler.cpp $(INCLUDE_DIR)/da
 $(OBJ_DIR)/graph.o: $(SRC_DIR)/graph.cpp $(INCLUDE_DIR)/graph.h
 
 .PHONY: all clean directories quick
+
+#commande pour compiler le fichier des tests
+#g++ main_test.cpp obj/database-handler.o obj/graph.o -o test_runner -lcurl -lsqlite3

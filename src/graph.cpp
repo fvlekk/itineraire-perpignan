@@ -1,60 +1,93 @@
 #include "../include/graph.h"
 #include <algorithm>
 
+
+
+#include <queue>
+
+
+
+// Fonction pour trouver le chemin d'une station start vers une station end
+// en minimisant le nombre de changements de ligne.
 std::vector<std::pair<std::string, std::string>> GraphProcessor::findPath(
     const std::unordered_map<std::string, Station>& graph,
     const std::string& start,
     const std::string& end
 ) {
-    std::unordered_map<std::string, std::string> prev;
-    std::queue<std::string> q;
-    std::set<std::string> visited;
+    // Structure représentant l'état courant dans l'algorithme.
+    struct State {
+        std::string node;  // Station actuelle
+        int lineChanges;   // Nombre de changements de ligne effectués jusque-là
+        std::string prevLine;  // Ligne empruntée avant d'arriver ici
+        std::vector<std::pair<std::string, std::string>> path;  // Chemin complet jusqu'ici
 
-    q.push(start);
-    visited.insert(start);
+        // On définit l'opérateur '>' pour que la priority_queue trie les états
+        // en priorité sur le plus petit nombre de changements de ligne.
+        bool operator>(const State& other) const {
+            return lineChanges > other.lineChanges;
+        }
+    };
 
-    while (!q.empty()) {
-        std::string current = q.front(); q.pop();
-        if (current == end) break;
+    // Priority queue (min-heap) qui garde les états à explorer,
+    // triés par le nombre de changements de ligne (les plus petits en premier).
+    std::priority_queue<State, std::vector<State>, std::greater<State>> pq;
 
-        if (graph.count(current)) {
-            for (const auto& neighborObj : graph.at(current).neighbors) {
-                const std::string& neighbor = neighborObj.neighbor;
-                if (!visited.count(neighbor) && graph.count(neighbor)) {
-                    visited.insert(neighbor);
-                    prev[neighbor] = current;
-                    q.push(neighbor);
+    // Ensemble pour marquer les stations déjà visitées sur une ligne donnée.
+    std::set<std::pair<std::string, std::string>> visited;
+
+    // On commence avec l'état initial : station de départ, 0 changement, pas de ligne précédente,
+    // et le chemin qui contient juste la station de départ.
+    pq.push({start, 0, "", {{start, ""}}});
+
+    // Tant qu'il reste des états à explorer dans la queue.
+    while (!pq.empty()) {
+        // On récupère l'état avec le plus petit nombre de changements de ligne.
+        State current = pq.top(); 
+        pq.pop();
+
+        // Si on est arrivé à la station d'arrivée, on retourne le chemin trouvé.
+        if (current.node == end) {
+            return current.path;
+        }
+
+        // Si on a déjà visité cette station avec cette ligne, on saute.
+        if (visited.count({current.node, current.prevLine})) {
+            continue;
+        }
+
+        // Sinon, on marque comme visité.
+        visited.insert({current.node, current.prevLine});
+
+        // Vérifie que la station actuelle existe bien dans le graphe.
+        if (graph.count(current.node)) {
+            // Pour chaque voisin de la station actuelle.
+            for (const auto& neighborObj : graph.at(current.node).neighbors) {
+                const std::string& neighbor = neighborObj.neighbor;  // id du voisin
+                const std::string& line = neighborObj.ligne;         // Ligne pour aller vers ce voisin
+
+                // On initialise le nombre de changements à l'actuel.
+                int newLineChanges = current.lineChanges;
+
+                // Si on change de ligne par rapport à l'étape précédente, on incrémente.
+                if (current.prevLine != "" && line != current.prevLine) {
+                    newLineChanges++;
                 }
+
+                // On construit un nouveau chemin en ajoutant ce voisin.
+                auto newPath = current.path;
+                newPath.push_back({neighbor, line});
+
+                // On ajoute le nouvel état à la queue pour exploration future.
+                pq.push({neighbor, newLineChanges, line, newPath});
             }
         }
     }
 
-    std::vector<std::pair<std::string, std::string>> path;
-    std::string at = end;
-
-    while (!at.empty() && prev.count(at)) {
-        std::string from = prev[at];
-        std::string line_used;
-
-        // Chercher la ligne entre `from` et `at`
-        for (const auto& n : graph.at(from).neighbors) {
-            if (n.neighbor == at) {
-                line_used = n.ligne;
-                break;
-            }
-        }
-
-        path.insert(path.begin(), {at, line_used});
-        at = from;
-    }
-
-    // Ajouter la station de départ (sans ligne)
-    if (at == start) {
-        path.insert(path.begin(), {start, ""});
-    }
-
-    return path;
+    // Si aucun chemin n'est trouvé, on retourne un chemin vide.
+    return {};
 }
+
+
 
 std::unordered_map<std::string, Station> GraphProcessor::createModifiedGraph(
     const std::unordered_map<std::string, Station>& originalGraph,

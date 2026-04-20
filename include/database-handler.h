@@ -30,6 +30,8 @@ private:
     
     // Charger les connexions entre stations
     void loadConnections(std::unordered_map<std::string, Station>& stations);
+
+    void mergeStationSides(std::unordered_map<std::string, Station>& stations);
 };
 
 #endif // DATABASE_HANDLER_H

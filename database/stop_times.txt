@@ -1,5 +1,5 @@
 trip_id,arrival_time,departure_time,stop_id,stop_sequence,stop_headsign,pickup_type,drop_off_type,shape_dist_traveled,timepoint
-0_11078301,06:48:00,06:48:00,0:PErose2,1,,0,0,0.000000,1
+0_11078301,06:48:00,06:48:00,0:PErose2,1,,0,0,0.000000,10
 0_11078301,06:48:39,06:48:39,0:PEcsim2,2,,0,0,310.000000,0
 0_11078301,06:49:13,06:49:13,0:PEllob2,3,,0,0,576.000000,0
 0_11078301,06:50:11,06:50:11,0:PEmstp2,4,,0,0,1034.000000,0
