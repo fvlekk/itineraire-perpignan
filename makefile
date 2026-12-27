@@ -16,15 +16,15 @@ EXECUTABLE = transport_api
 all: $(EXECUTABLE)
 
 # Création des dossiers nécessaires
-# directories:
-# 	mkdir -p $(OBJ_DIR)
+$(OBJ_DIR):
+	mkdir -p $(OBJ_DIR)
 
 # Règle de construction de l'exécutable
 $(EXECUTABLE): $(OBJECTS)
 	$(CXX) $(OBJECTS) -o $(EXECUTABLE) $(LDFLAGS)
 
 # Règle de compilation des fichiers source
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp | $(OBJ_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # Règle pour compiler rapidement avec une seule commande (comme votre exemple)

@@ -1,258 +1,96 @@
-# Application de Planification d'Itinéraire — Perpignan
+# Itinéraires Perpignan
 
-Application web de **planification d'itinéraire en transport en commun** pour la ville de Perpignan. Basée sur les données GTFS officielles, elle calcule le trajet optimal entre deux arrêts en minimisant les changements de ligne.
+Application web qui trouve, entre deux arrêts de bus de Perpignan, le trajet avec **le moins de changements de ligne**. Le moteur de recherche et le serveur sont en C++, les données viennent du réseau au format GTFS.
 
-> Thème : *L'âme de Perpignan* — l'application met également en avant le patrimoine culturel de la ville (Castillet, château, cathédrale).
+![Recherche entre la Cité Universitaire et la Gare TGV](docs/recherche.jpg)
 
----
+- Recherche entre deux arrêts parmi 574
+- Passage obligatoire par des arrêts intermédiaires
+- Arrêts à éviter (fermés ou indésirables)
+- API JSON et interface web, qui présente aussi le patrimoine de la ville
 
-## Aperçu
+## Comment ça marche
 
-L'utilisateur saisit un arrêt de départ et un arrêt d'arrivée. L'application calcule le chemin optimal à travers le réseau de transports de Perpignan, avec la possibilité de :
-- **Passer par des arrêts intermédiaires** obligatoires
-- **Éviter des arrêts** fermés ou indésirables
-
----
-
-## Stack technique
-
-| Couche | Technologie |
-|--------|-------------|
-| Backend | C++17 + [Crow](https://github.com/CrowCpp/Crow) (serveur HTTP) |
-| Données | SQLite3 + GTFS (General Transit Feed Specification) |
-| Frontend | HTML5 + CSS3 + JavaScript (vanilla) |
-| Build | GNU Make + g++ |
-
----
-
-## Fonctionnalités
-
-- Recherche d'itinéraire entre deux arrêts du réseau Perpignan
-- Passage par des arrêts intermédiaires imposés
-- Exclusion d'arrêts indésirables
-- Minimisation des changements de ligne (algorithme BFS avec priorité)
-- Interface web responsive avec affichage animé du trajet
-- Base de données GTFS complète (~400 arrêts, millions d'entrées)
-- API REST JSON (`/stations`, `/route`)
-- Suite de tests automatisés (50 trajets aléatoires)
-
----
-
-## Architecture
-
-```
-itineraire-perpignan/
-├── makefile
-├── main_test.cpp              # Suite de tests (50 trajets aléatoires)
-├── src/
-│   ├── main.cpp               # Serveur Crow — routes HTTP, chargement BDD
-│   ├── database-handler.cpp   # Chargement GTFS → graphe (arrêts, connexions)
-│   └── graph.cpp              # Algorithme de recherche de chemin (BFS modifié)
-├── include/
-│   ├── database-handler.h
-│   └── graph.h
-├── public/
-│   ├── index.html             # Interface utilisateur (SPA)
-│   ├── script.js              # Logique frontend
-│   ├── style.css
-│   └── images/                # Images du patrimoine perpignanais
-└── database/
-    ├── tras.db                # Base SQLite3 compilée (25 MB)
-    ├── perpignan.gtfs.zip     # Données GTFS source (3.8 MB)
-    └── gtfs_tables_perp.sql   # Schéma SQL des tables GTFS
+```mermaid
+flowchart LR
+  A[(GTFS dans SQLite)] --> B[database-handler<br>construit le graphe]
+  B --> C[graph<br>recherche de chemin]
+  C --> D[Serveur Crow<br>API JSON]
+  D --> E[Interface web]
 ```
 
----
+Chaque arrêt est un nœud. Deux arrêts consécutifs d'un même trajet sont reliés, dans les deux sens, par une arête qui porte le nom de la ligne.
 
-## Algorithme de recherche
+La recherche utilise une **file de priorité triée par nombre de changements de ligne**, dans l'esprit de Dijkstra : les états explorés sont des couples (arrêt, ligne), et le premier qui atteint la destination est celui qui demande le moins de changements. Le critère est le nombre de changements, pas la durée du trajet.
 
-Le graphe est construit depuis les données `stop_times` GTFS :
-- Chaque arrêt est un nœud
-- Deux arrêts consécutifs sur un même trip sont reliés par une arête étiquetée avec l'ID de ligne
-- L'algorithme **BFS avec file de priorité** minimise le nombre de changements de ligne
+| Fonction (`src/graph.cpp`) | Rôle |
+|---|---|
+| `findPath` | Chemin entre deux arrêts |
+| `findPathWithIntermediates` | Chemin qui passe par des arrêts imposés |
+| `createModifiedGraph` | Graphe sans les arrêts à éviter |
 
-**Fonctions principales :**
+## Lancer le projet
 
-```cpp
-// Chemin direct entre deux arrêts
-GraphProcessor::findPath(depart, arrivee, graph)
-
-// Chemin avec arrêts intermédiaires imposés
-GraphProcessor::findPathWithIntermediates(depart, arrivee, intermediates, graph)
-
-// Graphe modifié avec arrêts supprimés
-GraphProcessor::createModifiedGraph(graph, stationsToAvoid)
-```
-
----
-
-## API REST
-
-| Méthode | Route | Description |
-|---------|-------|-------------|
-| `GET` | `/stations` | Liste JSON de tous les arrêts |
-| `GET` | `/route` | Calcule un itinéraire |
-
-### Paramètres de `/route`
-
-| Paramètre | Obligatoire | Description |
-|-----------|-------------|-------------|
-| `depart` | Oui | ID de l'arrêt de départ |
-| `arrivee` | Oui | ID de l'arrêt d'arrivée |
-| `intermediaires` | Non | IDs séparés par virgule |
-| `eviter` | Non | IDs d'arrêts à exclure, séparés par virgule |
-
-**Exemple de réponse :**
-```json
-{
-  "path": ["0:StopA", "0:StopB", "0:StopC"],
-  "lines": ["L1", "L1", "L2"],
-  "names": ["Arrêt A", "Arrêt B", "Arrêt C"]
-}
-```
-
----
-
-## Données GTFS
-
-Données GTFS officielles de Perpignan Méditerranée Métropole.
-
-| Fichier | Contenu |
-|---------|---------|
-| `stops.txt` | ~400 arrêts avec coordonnées GPS |
-| `stop_times.txt` | Horaires de passage (~11 MB) |
-| `trips.txt` | Trajets des lignes |
-| `routes.txt` | Lignes du réseau |
-| `calendar.txt` | Calendriers de service |
-| `shapes.txt` | Tracé géographique des lignes (~11 MB) |
-
----
-
-## Prérequis
+Il faut `g++`, `make`, SQLite, Asio et [Crow](https://github.com/CrowCpp/Crow) (seuls ses en-têtes servent, rien à compiler).
 
 ```bash
-# Ubuntu / Debian
-sudo apt install g++ make libsqlite3-dev cmake git
-
-# macOS
-brew install sqlite3 cmake
-xcode-select --install
-```
-
----
-
-## Installation & Lancement
-
-### 1. Cloner le repo
-
-```bash
+sudo apt install g++ make libsqlite3-dev libasio-dev     # Ubuntu / Debian
 git clone https://github.com/fvlekk/itineraire-perpignan.git
 cd itineraire-perpignan
+git clone --depth 1 https://github.com/CrowCpp/Crow.git
+make
+./transport_api          # http://localhost:8080
 ```
 
-### 2. Installer Crow
+## API
+
+| Route | Réponse |
+|---|---|
+| `GET /stations` | Tous les arrêts (`id`, `name`) |
+| `GET /route` | Le trajet, arrêt par arrêt |
+
+| Paramètre de `/route` | Obligatoire | Description |
+|---|---|---|
+| `start` | oui | Identifiant de l'arrêt de départ |
+| `end` | oui | Identifiant de l'arrêt d'arrivée |
+| `intermediaires` | non | Identifiants séparés par des virgules |
+| `eviter` | non | Identifiants séparés par des virgules |
 
 ```bash
-git clone https://github.com/CrowCpp/Crow.git
-cd Crow && mkdir build && cd build
-cmake .. && make
-cd ../../
+curl "http://localhost:8080/route?start=0:PEcast&end=0:PEgare"
 ```
 
-### 3. Compiler
-
-```bash
-mkdir -p obj
-make          # Compilation complète (recommandé)
-# ou
-make quick    # Compilation rapide (un seul fichier source)
+```json
+{"path": [
+  {"station": "0:PEcast", "stationName": "Castillet", "ligne": ""},
+  {"station": "0:PEpass", "stationName": "Passerelle", "ligne": "4"},
+  {"station": "0:PEvaub", "stationName": "Vauban", "ligne": "4"}
+]}
 ```
 
-### 4. Lancer le serveur
+<sub>Réponse raccourcie.</sub>
 
-```bash
-./transport_api
-# → http://localhost:8080
-```
+## Données
 
-### Nettoyer
+| Table | Lignes |
+|---|---|
+| `stops` | 1 646, dont 574 utilisés par l'application (identifiants en `0:`) |
+| `routes` | 43 |
+| `trips` | 6 091 |
+| `stop_times` | 171 432 |
+| `shapes` | 229 725 |
 
-```bash
-make clean
-```
-
----
+La base compilée est `database/tras.db`, l'archive source `database/perpignan.gtfs.zip`.
 
 ## Tests
 
-```bash
-# Compiler les tests (après make principal)
-g++ main_test.cpp obj/database-handler.o obj/graph.o -o test_runner -lsqlite3
+`main_test.cpp` calcule 50 trajets aléatoires et écrit le résultat dans `resultat.txt`.
 
-# Lancer (génère resultat.txt avec 50 trajets aléatoires)
+```bash
+g++ main_test.cpp obj/database-handler.o obj/graph.o -o test_runner -lsqlite3
 ./test_runner
 ```
 
----
-
-## Déploiement
-
-### Local (Linux / macOS / WSL)
-
-Suivre les étapes d'installation ci-dessus.
-
-### Via Docker
-
-```dockerfile
-FROM ubuntu:22.04
-RUN apt-get update && apt-get install -y g++ make libsqlite3-dev cmake git
-WORKDIR /app
-COPY . .
-RUN git clone https://github.com/CrowCpp/Crow.git && \
-    cd Crow && mkdir build && cd build && cmake .. && make && cd ../..
-RUN mkdir -p obj && make
-EXPOSE 8080
-CMD ["./transport_api"]
-```
-
-```bash
-docker build -t itineraire-perpignan .
-docker run -p 8080:8080 itineraire-perpignan
-```
-
-### Sur un serveur Linux (systemd)
-
-```ini
-# /etc/systemd/system/itineraire.service
-[Unit]
-Description=Itineraire Perpignan API
-After=network.target
-
-[Service]
-WorkingDirectory=/opt/itineraire-perpignan
-ExecStart=/opt/itineraire-perpignan/transport_api
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl enable itineraire && sudo systemctl start itineraire
-```
-
-### Compatibilité
-
-| Environnement | Compatible |
-|---------------|------------|
-| Linux natif | Oui |
-| macOS | Oui |
-| WSL2 (Windows) | Oui |
-| Docker | Oui |
-| Windows natif | Non (dépendances POSIX) |
-
----
-
 ## Licence
 
-Ce projet est distribué sous licence [MIT](LICENSE).
+[MIT](LICENSE)
